@@ -187,6 +187,7 @@ input[type=range]::-webkit-slider-thumb{
 
   <div class="cover-zone">
     <video id="player" playsinline webkit-playsinline preload="metadata" style="display:none;width:100%;max-width:340px;max-height:52vh;object-fit:contain;aspect-ratio:16/9;border-radius:14px;background:#000;margin:0 auto"></video>
+    <img id="art" alt="" style="display:none;width:100%;max-width:340px;max-height:52vh;object-fit:contain;border-radius:14px;margin:0 auto">
     <div class="cover-wrap" id="coverWrap">
       <div class="cover-ring"></div>
       <img class="cover" id="cover" src="" alt="Bloom" style="background:var(--bg2)">
@@ -292,7 +293,7 @@ const TRACKS = [
   { file:"audio/09e-forever-young-mine.mp4", num:"⑩", video:true, name:"Forever Young（藤井風・自分で撮影）", desc:"動画" },
   { file:"audio/09f-garden-mine.mp4", num:"⑪", video:true, name:"ガーデン（藤井風・自分で撮影）", desc:"動画" },
   { file:"audio/09a-garden-live.mp4", num:"⑫", video:true, name:"ガーデン（藤井風・ライブ）", desc:"動画／Feelin' Good／4分58秒" },
-  { file:"audio/22-zenzai-rishukyo.mp4", num:"⑬", video:true, name:"善哉（理趣経）", desc:"赤星さん" },
+  { file:"audio/22-zenzai-rishukyo.mp4", num:"⑬", video:true, name:"善哉（理趣経）", desc:"赤星さん", img:"__img_zenzai" },
   { file:"audio/24-mirai-e.mp4", num:"⑭", video:true, name:"未来へ（藤本美貴・生歌）", desc:"動画／21秒" },
   { file:"audio/08-riddim.mp3",       num:"⑮", name:"Riddim まとめ2",                       desc:"レゲエ／18分49秒" },
   { file:"audio/14-cimba-iionna.mp3", num:"⑯", name:"イイ女 エエ女（CIMBA）", desc:"3分36秒" },
@@ -383,6 +384,19 @@ const durTimeEl = document.getElementById("durTime");
 
 /* カバー画像も端末から。既定の cover.png は他社のキャラクター画像なので公開物に含めない。 */
 const COVER_KEY='__cover';
+/* 曲ごとの写真(端末に置いたものだけ)。あれば映像やカバーの代わりに出す。音はそのまま鳴る。 */
+async function showArt(t){
+  const art=document.getElementById("art");
+  const blob=t.img ? await bGet(t.img) : null;
+  if(TRACKS[trackIndex]!==t) return;
+  art.style.display="none";
+  if(!blob) return;
+  if(art.src) URL.revokeObjectURL(art.src);
+  art.src=URL.createObjectURL(blob);
+  art.style.display="block";
+  player.style.display="none";
+  document.getElementById("coverWrap").style.display="none";
+}
 async function applyLocalCover(){
   const blob=await bGet(COVER_KEY);
   if(blob){ coverEl.src=URL.createObjectURL(blob); }
@@ -425,6 +439,7 @@ function updateTrackInfo(){
   trackDescEl.textContent = t.desc;
   player.style.display = t.video ? "block" : "none";
   document.getElementById("coverWrap").style.display = t.video ? "none" : "";
+  showArt(t);
   [...tracklistEl.children].forEach((el,i)=> el.classList.toggle("active", i===trackIndex));
 }
 
@@ -565,7 +580,7 @@ if("serviceWorker" in navigator){
   const msg=document.getElementById("localMsg");
   let pendingKey=null;
   const tell=t=>{ msg.textContent=t; };
-  const EXTRA=[{num:"■",name:"カバー画像",key:COVER_KEY}];
+  const EXTRA=[{num:"■",name:"善哉の写真",key:"__img_zenzai"},{num:"■",name:"カバー画像",key:COVER_KEY}];
   function render(){
     slots.innerHTML="";
     TRACKS.concat(EXTRA).forEach(t=>{
@@ -604,6 +619,7 @@ if("serviceWorker" in navigator){
       const cur=TRACKS[trackIndex];
       if(pendingKey===COVER_KEY) await applyLocalCover();
       else if(tkey(cur)===pendingKey) await setTrackSrc(cur);
+      else if(cur.img===pendingKey) updateTrackInfo();
     }catch(e){
       tell(`取り込めませんでした（${e&&e.name?e.name:"不明なエラー"}）。空き容量か、ファイルの置き場所を確認してください。`);
     }
