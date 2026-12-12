@@ -1,4 +1,4 @@
-const CACHE_NAME = "bloom-v41";
+const CACHE_NAME = "bloom-v42";
 const APP_SHELL = [
   "./",
   "index.html",

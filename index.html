@@ -667,6 +667,13 @@ if("serviceWorker" in navigator){
       if(!f.size){ tell(`「${f.name}」は中身が空でした。スマホへの転送が途中で終わっている可能性があります。`); pendingKey=null; return; }
       const head=await f.slice(0,4).arrayBuffer();          // 実際に読めるか確かめる
       if(!head||head.byteLength===0){ tell(`「${f.name}」を読み取れませんでした。いったん端末内（ダウンロード）にコピーしてから選んでください。`); pendingKey=null; return; }
+      const trk=TRACKS.find(t=>tkey(t)===pendingKey);
+      if(trk && /^image\//.test(f.type)){
+        if(!trk.img){ tell("それは写真です。ここには音声か動画を選んでください。"); pendingKey=null; return; }
+        await bPut(trk.img,f); bHaveSet(trk.img,f.name); render(); updateTrackInfo();
+        tell(`写真は「写真」の枠に入れました。次は ${trk.num} の「選ぶ」で音声を選んでください。`);
+        pendingKey=null; return;
+      }
       await bPut(pendingKey,f);
       bHaveSet(pendingKey,f.name);
       render();
@@ -680,6 +687,17 @@ if("serviceWorker" in navigator){
     }
     pendingKey=null;
   };
+  (async()=>{
+    for(const t of TRACKS.filter(t=>t.img)){
+      const b=await bGet(tkey(t));
+      if(!b || !/^image\//.test(b.type)) continue;
+      await bPut(t.img,b); bHaveSet(t.img,bHave(tkey(t)));
+      await bDel(tkey(t)); bHaveSet(tkey(t),null);
+      render(); document.querySelector(".localpanel").open=true;
+      tell(`写真を「写真」の枠に移しました。${t.num} の「選ぶ」で、AACの音声を選んでください。`);
+      statusEl.textContent=`${t.num} の音声がまだ入っていません`;
+    }
+  })();
   render(); applyLocalCover();
   /* 1曲も入っていない＝初回。案内が目に入るようにパネルを開いておく */
   if(!TRACKS.some(t=>bHave(tkey(t)))){
