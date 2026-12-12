@@ -293,7 +293,7 @@ const TRACKS = [
   { file:"audio/09e-forever-young-mine.mp4", num:"⑩", video:true, name:"Forever Young（藤井風・自分で撮影）", desc:"動画" },
   { file:"audio/09f-garden-mine.mp4", num:"⑪", video:true, name:"ガーデン（藤井風・自分で撮影）", desc:"動画" },
   { file:"audio/09a-garden-live.mp4", num:"⑫", video:true, name:"ガーデン（藤井風・ライブ）", desc:"動画／Feelin' Good／4分58秒" },
-  { file:"audio/22-zenzai-rishukyo.mp4", num:"⑬", video:true, name:"善哉（理趣経）", desc:"赤星さん", img:"__img_zenzai" },
+  { file:"audio/22-zenzai-rishukyo.mp4", num:"⑬", video:true, name:"善哉（理趣経）", desc:"赤星さん", img:"__img_zenzai", decode:true },
   { file:"audio/24-mirai-e.mp4", num:"⑭", video:true, name:"未来へ（藤本美貴・生歌）", desc:"動画／21秒" },
   { file:"audio/08-riddim.mp3",       num:"⑮", name:"Riddim まとめ2",                       desc:"レゲエ／18分49秒" },
   { file:"audio/14-cimba-iionna.mp3", num:"⑯", name:"イイ女 エエ女（CIMBA）", desc:"3分36秒" },
@@ -374,10 +374,44 @@ async function fixType(blob){
     return type ? new Blob([blob],{type}) : blob;
   }catch(e){ return blob; }
 }
+/* 端末の音声がそのままでは鳴らないとき用: いったん中身を読み解いて WAV(モノラル)に作り直す。 */
+function toWav(buf){
+  const n=buf.length, rate=buf.sampleRate, ch=buf.numberOfChannels;
+  const data=[]; for(let c=0;c<ch;c++) data.push(buf.getChannelData(c));
+  const v=new DataView(new ArrayBuffer(44+n*2));
+  const str=(o,x)=>{ for(let i=0;i<x.length;i++) v.setUint8(o+i,x.charCodeAt(i)); };
+  str(0,"RIFF"); v.setUint32(4,36+n*2,true); str(8,"WAVE"); str(12,"fmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,rate,true); v.setUint32(28,rate*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  str(36,"data"); v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){
+    let x=0; for(let c=0;c<ch;c++) x+=data[c][i];
+    x=Math.max(-1,Math.min(1,x/ch));
+    v.setInt16(44+i*2, x*32767, true);
+  }
+  return new Blob([v],{type:"audio/wav"});
+}
+let wavCache=null;
+async function decodedBlob(t, blob){
+  if(wavCache && wavCache.src===blob.size) return wavCache.blob;
+  statusEl.textContent="音声を準備しています…（少し待ってね）";
+  try{
+    const Ctx=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    const ctx=new Ctx(1,1,22050);
+    const bytes=await blob.arrayBuffer();
+    const buf=await new Promise((ok,ng)=>ctx.decodeAudioData(bytes,ok,ng));
+    wavCache={src:blob.size, blob:toWav(buf)};
+    statusEl.textContent="準備できました";
+    return wavCache.blob;
+  }catch(e){
+    statusEl.textContent="このファイルは読み取れませんでした。壊れているかもしれません";
+    return blob;
+  }
+}
 async function setTrackSrc(t){
   if(curObjUrl){ try{ URL.revokeObjectURL(curObjUrl); }catch(e){} curObjUrl=null; }
   const blob=await bGet(tkey(t));
-  if(blob){ curObjUrl=URL.createObjectURL(await fixType(blob)); player.src=curObjUrl; }
+  if(blob){ curObjUrl=URL.createObjectURL(t.decode ? await decodedBlob(t, await fixType(blob)) : await fixType(blob)); player.src=curObjUrl; }
   else { player.src=t.file; }
 }
 
