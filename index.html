@@ -363,10 +363,21 @@ function bHaveSet(k,v){
 }
 const tkey = t => t.file.replace(/^audio\//,'').replace(/\.(mp3|mp4)$/i,'');
 let curObjUrl=null;
+/* スマホが付ける種類名が空や誤りだと鳴らないことがあるので、中身の先頭を見て AAC / MP4 を指定し直す。 */
+async function fixType(blob){
+  try{
+    const h=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+    let type=null;
+    if(h[0]===0xFF && (h[1]&0xF6)===0xF0) type="audio/aac";
+    else if(String.fromCharCode(h[0],h[1],h[2])==="ID3" && /\.aac$/i.test(blob.name||"")) type="audio/aac";
+    else if(String.fromCharCode(h[4],h[5],h[6],h[7])==="ftyp") type="video/mp4";
+    return type ? new Blob([blob],{type}) : blob;
+  }catch(e){ return blob; }
+}
 async function setTrackSrc(t){
   if(curObjUrl){ try{ URL.revokeObjectURL(curObjUrl); }catch(e){} curObjUrl=null; }
   const blob=await bGet(tkey(t));
-  if(blob){ curObjUrl=URL.createObjectURL(blob); player.src=curObjUrl; }
+  if(blob){ curObjUrl=URL.createObjectURL(await fixType(blob)); player.src=curObjUrl; }
   else { player.src=t.file; }
 }
 
@@ -413,6 +424,10 @@ let audioCtx = null, analyser = null, sourceNode = null;
 let isSeeking = false;
 
 player.volume = volumeEl.value / 100;
+player.addEventListener("error", ()=>{
+  const t=TRACKS[trackIndex], e=player.error;
+  statusEl.textContent=`${t.num} ${t.name} はこのファイルを再生できませんでした（エラー${e?e.code:"?"}）`;
+});
 
 function fmt(sec){
   if(!isFinite(sec) || sec < 0) sec = 0;
